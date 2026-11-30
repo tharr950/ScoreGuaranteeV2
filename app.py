@@ -16,6 +16,36 @@ from datetime import date
 
 
 
+# ── Clickable students (link to the student's Orbit admin page) ─────────
+STUDENT_URL = "https://admin.revolutionprep.com/students/{sid}"
+STUDENT_LINK_COL = st.column_config.LinkColumn("Student", display_text=r"#(.*)$")
+
+
+def student_url(sid, suffix=""):
+    try:
+        return STUDENT_URL.format(sid=int(float(sid))) + suffix
+    except (TypeError, ValueError):
+        return None
+
+
+def student_link(name, sid, suffix=""):
+    """HTML link for the alert cards."""
+    import html as _h
+    url = student_url(sid, suffix)
+    text = _h.escape(str(name))
+    if not url:
+        return text
+    return f"<a href='{url}' target='_blank' style='color:#1e293b; text-decoration:underline dotted;'>{text}</a>"
+
+
+def with_student_links(df, id_col="student_id", name_col="student", suffix=""):
+    """Copy of df whose name column holds '<admin url>#<name>', for a LinkColumn that displays just the name."""
+    out = df.copy()
+    urls = [student_url(i, suffix) for i in out[id_col]]
+    out[name_col] = [f"{u}#{n}" if u and pd.notna(n) else n for u, n in zip(urls, out[name_col])]
+    return out
+
+
 # ── Password gate ────────────────────────────────────────────────────────
 if "authenticated" not in st.session_state:
     st.session_state.authenticated = False
@@ -564,10 +594,10 @@ else:
             mbm2.metric("Total Score Guarantee Students", len(_mb_df))
             if len(_mb_missing) > 0:
                 st.dataframe(
-                    _mb_missing[["student", "advisor", "tutor", "won_at", "first_test_prep_session"]]
+                    with_student_links(_mb_missing)[["student", "advisor", "tutor", "won_at", "first_test_prep_session"]]
                     .rename(columns={"student": "Student", "advisor": "Advisor", "tutor": "Tutor", "won_at": "Won Date", "first_test_prep_session": "First Session"})
                     .sort_values("Won Date", ascending=False),
-                    hide_index=True, use_container_width=True,
+                    hide_index=True, use_container_width=True, column_config={"Student": STUDENT_LINK_COL},
                 )
             else:
                 st.success("All Score Guarantee students have a baseline score on file.")
@@ -684,7 +714,7 @@ else:
                 pkg = f"{row['package_hours']:.0f} hrs" if pd.notna(row.get("package_hours")) else "—"
                 items += (
                     f"<div style='background:white; border:1px solid #bae6fd; border-radius:6px; padding:8px 12px; margin:6px 0;'>"
-                    f"<p style='color:#1e293b; font-weight:600; font-size:0.85rem; margin:0;'>{student}</p>"
+                    f"<p style='color:#1e293b; font-weight:600; font-size:0.85rem; margin:0;'>{student_link(student, row.get('student_id'))}</p>"
                     f"<table style='width:100%; font-size:0.78rem; color:#64748b; margin-top:4px;'>"
                     f"<tr><td style='padding:1px 0;'>Advisor</td><td style='padding:1px 0; text-align:right; color:#1e293b;'>{advisor}</td></tr>"
                     f"<tr><td style='padding:1px 0;'>Tutor</td><td style='padding:1px 0; text-align:right; color:#1e293b;'>{tutor}</td></tr>"
@@ -769,7 +799,7 @@ else:
                 first_sess = row["first_test_prep_session"].strftime("%Y-%m-%d") if pd.notna(row.get("first_test_prep_session")) else "—"
                 items += (
                     f"<div style='background:white; border:1px solid #fecaca; border-radius:6px; padding:8px 12px; margin:6px 0;'>"
-                    f"<p style='color:#1e293b; font-weight:600; font-size:0.85rem; margin:0;'>{student}</p>"
+                    f"<p style='color:#1e293b; font-weight:600; font-size:0.85rem; margin:0;'>{student_link(student, row.get('student_id'))}</p>"
                     f"<table style='width:100%; font-size:0.78rem; color:#64748b; margin-top:4px;'>"
                     f"<tr><td style='padding:1px 0;'>Advisor</td><td style='padding:1px 0; text-align:right; color:#1e293b;'>{advisor}</td></tr>"
                     f"<tr><td style='padding:1px 0;'>Tutoring Since</td><td style='padding:1px 0; text-align:right; color:#991b1b; font-weight:600;'>{first_sess}</td></tr>"
@@ -808,6 +838,7 @@ else:
                 if exams_expected > 0 and exams_taken < exams_expected:
                     behind_on_exams.append({
                         "student": row.get("student", "Unknown"),
+                        "student_id": row.get("student_id"),
                         "advisor": row.get("advisor", "Unknown"),
                         "tutor": row.get("tutor", "Unknown"),
                         "exams_taken": exams_taken,
@@ -824,7 +855,7 @@ else:
             for b in behind_on_exams:
                 items += (
                     f"<div style='background:white; border:1px solid #fde68a; border-radius:6px; padding:8px 12px; margin:6px 0;'>"
-                    f"<p style='color:#1e293b; font-weight:600; font-size:0.85rem; margin:0;'>{b['student']}</p>"
+                    f"<p style='color:#1e293b; font-weight:600; font-size:0.85rem; margin:0;'>{student_link(b['student'], b.get('student_id'))}</p>"
                     f"<table style='width:100%; font-size:0.78rem; color:#64748b; margin-top:4px;'>"
                     f"<tr><td style='padding:1px 0;'>Advisor</td><td style='padding:1px 0; text-align:right; color:#1e293b;'>{b['advisor']}</td></tr>"
                     f"<tr><td style='padding:1px 0;'>Tutor</td><td style='padding:1px 0; text-align:right; color:#1e293b;'>{b['tutor']}</td></tr>"
@@ -887,6 +918,7 @@ else:
                         trend = "—"
                     score_concerns.append({
                         "student": row.get("student", "Unknown"),
+                        "student_id": row.get("student_id"),
                         "advisor": row.get("advisor", "Unknown"),
                         "tutor": row.get("tutor", "Unknown"),
                         "baseline": baseline,
@@ -906,7 +938,7 @@ else:
             for sc in score_concerns:
                 items += (
                     f"<div style='background:white; border:1px solid #fecaca; border-radius:6px; padding:8px 12px; margin:6px 0;'>"
-                    f"<p style='color:#1e293b; font-weight:600; font-size:0.85rem; margin:0;'>{sc['student']}</p>"
+                    f"<p style='color:#1e293b; font-weight:600; font-size:0.85rem; margin:0;'>{student_link(sc['student'], sc.get('student_id'))}</p>"
                     f"<table style='width:100%; font-size:0.78rem; color:#64748b; margin-top:4px;'>"
                     f"<tr><td style='padding:1px 0;'>Advisor</td><td style='padding:1px 0; text-align:right; color:#1e293b;'>{sc['advisor']}</td></tr>"
                     f"<tr><td style='padding:1px 0;'>Tutor</td><td style='padding:1px 0; text-align:right; color:#1e293b;'>{sc['tutor']}</td></tr>"
@@ -996,10 +1028,10 @@ else:
                 st.caption("Only sessions where attendance has been taken. Excludes students tagged Not Score Guarantee, Completed, or Refunded.")
                 if len(_ms) > 0:
                     st.dataframe(
-                        _ms[["student", "advisor", "tutor", "starts_at"]]
+                        with_student_links(_ms)[["student", "advisor", "tutor", "starts_at"]]
                         .rename(columns={"student": "Student", "advisor": "Advisor", "tutor": "Tutor", "starts_at": "Session"})
                         .sort_values("Session", ascending=False),
-                        hide_index=True, use_container_width=True,
+                        hide_index=True, use_container_width=True, column_config={"Student": STUDENT_LINK_COL},
                     )
                 else:
                     st.success("No missed sessions in the last 7 days.")
@@ -1510,7 +1542,9 @@ else:
                 return [f"background-color: {bg}"] * len(row)
             return [""] * len(row)
 
-        styled = matrix.style.apply(shade_rows, axis=1)
+        _matrix_disp = matrix.copy()
+        _matrix_disp["Student"] = with_student_links(filtered_comp[["student_id", "student"]])["student"].values
+        styled = _matrix_disp.style.apply(shade_rows, axis=1)
         st.dataframe(
             styled,
             hide_index=True,
@@ -1518,7 +1552,7 @@ else:
             height=min(700, len(matrix) * 38 + 60),
             column_config={
                 "Tag": st.column_config.TextColumn("Tag", width=50),
-                "Student": st.column_config.TextColumn("Student", width=140),
+                "Student": st.column_config.LinkColumn("Student", width=140, display_text=r"#(.*)$"),
                 "Tutor": st.column_config.TextColumn("Tutor", width=150),
                 "Advisor": st.column_config.TextColumn("Advisor", width=130),
                 "Faculty Leader": st.column_config.TextColumn("Faculty Leader", width=140),
@@ -2360,10 +2394,10 @@ with tab3:
                     df_sg[["student_id", "student", "advisor"]], on="student_id", how="left"
                 )
                 st.dataframe(
-                    _refund_display[["student", "advisor", "package_id", "amount", "booked_at", "reason", "notes"]]
+                    with_student_links(_refund_display, suffix="/orders")[["student", "advisor", "package_id", "amount", "booked_at", "reason", "notes"]]
                     .rename(columns={"amount": "Refund Amount", "booked_at": "Date", "package_id": "Package ID", "reason": "Reason", "notes": "Note"})
                     .sort_values("Date", ascending=False),
-                    hide_index=True, use_container_width=True,
+                    hide_index=True, use_container_width=True, column_config={"student": STUDENT_LINK_COL},
                 )
     except Exception as e:
         st.error(f"Could not load refund data: {e}")
@@ -2491,18 +2525,18 @@ with tab3:
                 with st.expander("View awarded hours", expanded=False):
                     _aw_tbl = _aw_f.merge(df_sg[["student_id", "student", "advisor"]].drop_duplicates("student_id"), on="student_id", how="left")
                     st.dataframe(
-                        _aw_tbl[["student", "advisor", "coupon_code", "package_hours", "discount_amount", "won_at"]]
+                        with_student_links(_aw_tbl)[["student", "advisor", "coupon_code", "package_hours", "discount_amount", "won_at"]]
                         .rename(columns={"student": "Student", "advisor": "Advisor", "coupon_code": "Coupon",
                                          "package_hours": "Hours Awarded", "discount_amount": "Value ($)", "won_at": "Date"})
                         .sort_values("Date", ascending=False),
-                        hide_index=True, use_container_width=True,
+                        hide_index=True, use_container_width=True, column_config={"Student": STUDENT_LINK_COL},
                     )
             with st.expander("View student-level goal detail", expanded=False):
                 _display_cols = ["student", "advisor", "test_type", "baseline", "target",
                                   "first_test_score", "reached_goal_first_test",
                                   "awarded_hours", "hours_awarded", "value_awarded", "second_test_score", "reached_goal_after_award"]
                 _display_cols = [c for c in _display_cols if c in _goal_df.columns]
-                st.dataframe(_goal_df[_display_cols], hide_index=True, use_container_width=True)
+                st.dataframe(with_student_links(_goal_df)[_display_cols], hide_index=True, use_container_width=True, column_config={"student": STUDENT_LINK_COL})
         else:
             st.info("No students with usable baseline + post-tutoring test data for this filter.")
 
